@@ -70,12 +70,6 @@ function App() {
     if (screen === 'processing') processText();
   }, [screen]);
 
-  async function processText() {
-  setProgress(10);
-  setError('');
-  const detected = detectLanguage(text);
-  setDetectedLang(detected);
-
   try {
     setProgress(30);
 
