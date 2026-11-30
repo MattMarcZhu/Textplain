@@ -71,15 +71,45 @@ function App() {
   }, [screen]);
 
   async function processText() {
-    setProgress(10);
-    setError('');
-    const detected = detectLanguage(text);
-    setDetectedLang(detected);
+  setProgress(10);
+  setError('');
+  const detected = detectLanguage(text);
+  setDetectedLang(detected);
 
-    await fakeProgress();
+  try {
+    setProgress(30);
+
+    const response = await fetch('/api/simplify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        text,
+        mode,
+        strength,
+        explainWords,
+        outputLang,
+      }),
+    });
+
+    setProgress(70);
+
+    if (!response.ok) {
+      const err = await response.json();
+      throw new Error(err.error || 'Server error');
+    }
+
+    const data = await response.json();
+    setProgress(100);
+    setResult(data.result || '');
+    setScreen('result');
+  } catch (err: any) {
+    console.error(err);
+    setError(err.message || 'Something went wrong');
+    // Fallback: lokale Demo-Vereinfachung
     setResult(createDemoResult(text, mode, strength, outputLang));
     setScreen('result');
   }
+}
 
   async function fakeProgress() {
     for (let i = 20; i <= 100; i += 20) {
