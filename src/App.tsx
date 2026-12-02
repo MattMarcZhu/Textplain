@@ -122,7 +122,7 @@ function App() {
   function createDemoResult(original: string, mode: string, strength: string, outLang: Lang) {
     if (!original || original.startsWith('[PDF]')) {
       return outLang === 'de'
-        ? 'Bitte füge einen Text per Copy & Paste ein.\n(PDF-Texterkennung kommt später.)'
+        ? 'Bitte füge einen Text per Copy & Paste ein.'
         : 'Please paste text via Copy & Paste.';
     }
 
@@ -157,155 +157,74 @@ function App() {
   }
 
   function downloadResult() {
-  const textContent = (result || 'Kein Inhalt').replace(/\r\n/g, '\n');
+    const textContent = (result || 'Kein Inhalt').replace(/\r\n/g, '\n');
 
-  // Umlaute & Sonderzeichen für PDF (WinAnsi)
-  function encodeWinAnsi(str: string): string {
-    const map: Record<string, string> = {
-      'Ä': '\\304', 'Ö': '\\326', 'Ü': '\\334',
-      'ä': '\\344', 'ö': '\\366', 'ü': '\\374', 'ß': '\\337',
-      '€': '\\200', '§': '\\247', '°': '\\260',
-      '–': '-', '—': '-', '„': '"', '“': '"', '”': '"', '‚': "'", '‘': "'",
-    };
-    let out = '';
-    for (const ch of str) {
-      if (map[ch]) {
-        out += map[ch];
-      } else if (ch === '\\') {
-        out += '\\\\';
-      } else if (ch === '(') {
-        out += '\\(';
-      } else if (ch === ')') {
-        out += '\\)';
-      } else if (ch.charCodeAt(0) > 127) {
-        out += '?';
-      } else {
-        out += ch;
-      }
-    }
-    return out;
-  }
-
-  // Zeilen umbrechen
-  function wrapLines(text: string, maxLen: number): string[] {
-    const raw = text.split('\n');
-    const lines: string[] = [];
-    raw.forEach((line) => {
-      if (line.length <= maxLen) {
-        lines.push(line);
-      } else {
-        let rest = line;
-        while (rest.length > maxLen) {
-          let breakAt = rest.lastIndexOf(' ', maxLen);
-          if (breakAt < maxLen * 0.5) breakAt = maxLen;
-          lines.push(rest.slice(0, breakAt));
-          rest = rest.slice(breakAt).trimStart();
+    function encodeWinAnsi(str: string): string {
+      const map: Record<string, string> = {
+        'Ä': '\\304',
+        'Ö': '\\326',
+        'Ü': '\\334',
+        'ä': '\\344',
+        'ö': '\\366',
+        'ü': '\\374',
+        'ß': '\\337',
+        '€': '\\200',
+        '§': '\\247',
+        '°': '\\260',
+        '–': '-',
+        '—': '-',
+        '„': '"',
+        '“': '"',
+        '”': '"',
+        '‚': "'",
+        '‘': "'",
+      };
+      let out = '';
+      for (const ch of str) {
+        if (map[ch]) {
+          out += map[ch];
+        } else if (ch === '\\') {
+          out += '\\\\';
+        } else if (ch === '(') {
+          out += '\\(';
+        } else if (ch === ')') {
+          out += '\\)';
+        } else if (ch.charCodeAt(0) > 127) {
+          out += '?';
+        } else {
+          out += ch;
         }
-        if (rest) lines.push(rest);
       }
-    });
-    return lines;
-  }
-
-  const allLines = wrapLines(textContent, 88);
-  const linesPerPage = 50;
-  const pages: string[][] = [];
-  for (let i = 0; i < allLines.length; i += linesPerPage) {
-    pages.push(allLines.slice(i, i + linesPerPage));
-  }
-  if (pages.length === 0) pages.push(['']);
-
-  const objects: string[] = [];
-  const contentStreams: string[] = [];
-
-  pages.forEach((pageLines, pageIndex) => {
-    const pdfLines: string[] = [];
-    pdfLines.push('BT');
-    pdfLines.push('/F1 10 Tf');
-    pdfLines.push('50 800 Td');
-    pdfLines.push('13 TL');
-
-    if (pageIndex === 0) {
-      pdfLines.push(`(${encodeWinAnsi('TextPlain')}) Tj`);
-      pdfLines.push('T*');
-      pdfLines.push('T*');
+      return out;
     }
 
-    pageLines.forEach((line) => {
-      pdfLines.push(`(${encodeWinAnsi(line)}) Tj`);
-      pdfLines.push('T*');
-    });
+    function wrapLines(text: string, maxLen: number): string[] {
+      const raw = text.split('\n');
+      const lines: string[] = [];
+      raw.forEach((line) => {
+        if (line.length <= maxLen) {
+          lines.push(line);
+        } else {
+          let rest = line;
+          while (rest.length > maxLen) {
+            let breakAt = rest.lastIndexOf(' ', maxLen);
+            if (breakAt < maxLen * 0.5) breakAt = maxLen;
+            lines.push(rest.slice(0, breakAt));
+            rest = rest.slice(breakAt).trimStart();
+          }
+          if (rest) lines.push(rest);
+        }
+      });
+      return lines;
+    }
 
-    pdfLines.push('ET');
-    contentStreams.push(pdfLines.join('\n'));
-  });
-
-  const pageStart = 3;
-  const contentStart = pageStart + pages.length;
-  const fontObj = contentStart + pages.length;
-
-  objects.push('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
-  const kids = pages.map((_, i) => `${pageStart + i} 0 R`).join(' ');
-  objects.push(`2 0 obj\n<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>\nendobj\n`);
-
-  pages.forEach((_, i) => {
-    objects.push(
-      `${pageStart + i} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents ${contentStart + i} 0 R /Resources << /Font << /F1 ${fontObj} 0 R >> >> >>\nendobj\n`
-    );
-  });
-
-  contentStreams.forEach((stream, i) => {
-    objects.push(
-      `${contentStart + i} 0 obj\n<< /Length ${stream.length} >>\nstream\n${stream}\nendstream\nendobj\n`
-    );
-  });
-
-  // Font mit WinAnsiEncoding → Umlaute funktionieren
-  objects.push(
-    `${fontObj} 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\n`
-  );
-
-  let pdf = '%PDF-1.4\n';
-  const offsets: number[] = [0];
-  objects.forEach((obj) => {
-    offsets.push(pdf.length);
-    pdf += obj;
-  });
-
-  const xrefStart = pdf.length;
-  pdf += `xref\n0 ${objects.length + 1}\n`;
-  pdf += '0000000000 65535 f \n';
-  for (let i = 1; i < offsets.length; i++) {
-    pdf += offsets[i].toString().padStart(10, '0') + ' 00000 n \n';
-  }
-  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\n`;
-  pdf += `startxref\n${xrefStart}\n%%EOF`;
-
-  const blob = new Blob([pdf], { type: 'application/pdf' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = 'TextPlain-Ergebnis.pdf';
-  a.click();
-  URL.revokeObjectURL(url);
-}
-      }
-    });
-
-    const linesPerPage = 52;
+    const allLines = wrapLines(textContent, 88);
+    const linesPerPage = 50;
     const pages: string[][] = [];
     for (let i = 0; i < allLines.length; i += linesPerPage) {
       pages.push(allLines.slice(i, i + linesPerPage));
     }
     if (pages.length === 0) pages.push(['']);
-
-    function escapePdf(str: string) {
-      return str
-        .replace(/\\/g, '\\\\')
-        .replace(/\(/g, '\\(')
-        .replace(/\)/g, '\\)')
-        .replace(/[^\x20-\x7EäöüÄÖÜß]/g, ' ');
-    }
 
     const objects: string[] = [];
     const contentStreams: string[] = [];
@@ -316,15 +235,18 @@ function App() {
       pdfLines.push('/F1 10 Tf');
       pdfLines.push('50 800 Td');
       pdfLines.push('13 TL');
+
       if (pageIndex === 0) {
-        pdfLines.push('(TextPlain) Tj');
+        pdfLines.push(`(${encodeWinAnsi('TextPlain')}) Tj`);
         pdfLines.push('T*');
         pdfLines.push('T*');
       }
+
       pageLines.forEach((line) => {
-        pdfLines.push(`(${escapePdf(line)}) Tj`);
+        pdfLines.push(`(${encodeWinAnsi(line)}) Tj`);
         pdfLines.push('T*');
       });
+
       pdfLines.push('ET');
       contentStreams.push(pdfLines.join('\n'));
     });
@@ -349,7 +271,9 @@ function App() {
       );
     });
 
-    objects.push(`${fontObj} 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n`);
+    objects.push(
+      `${fontObj} 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\n`
+    );
 
     let pdf = '%PDF-1.4\n';
     const offsets: number[] = [0];
