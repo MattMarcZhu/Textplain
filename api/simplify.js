@@ -56,6 +56,9 @@ ${explainPart}
 
 Rules:
 - Only output the simplified text
+- Write in continuous paragraphs (not one sentence per line)
+- Use normal sentence flow within paragraphs
+- Only start a new line for a new paragraph
 - No introduction
 
 Text:
