@@ -161,65 +161,68 @@ function App() {
 
     function encodeWinAnsi(str: string): string {
       const map: Record<string, string> = {
-        'Ä': '\\304',
-        'Ö': '\\326',
-        'Ü': '\\334',
-        'ä': '\\344',
-        'ö': '\\366',
-        'ü': '\\374',
-        'ß': '\\337',
-        '€': '\\200',
-        '§': '\\247',
-        '°': '\\260',
-        '–': '-',
-        '—': '-',
-        '„': '"',
-        '“': '"',
-        '”': '"',
-        '‚': "'",
-        '‘': "'",
+        'Ä': '\\304', 'Ö': '\\326', 'Ü': '\\334',
+        'ä': '\\344', 'ö': '\\366', 'ü': '\\374', 'ß': '\\337',
+        '€': '\\200', '§': '\\247', '°': '\\260',
+        '–': '-', '—': '-', '„': '"', '“': '"', '”': '"', '‚': "'", '‘': "'",
       };
       let out = '';
       for (const ch of str) {
-        if (map[ch]) {
-          out += map[ch];
-        } else if (ch === '\\') {
-          out += '\\\\';
-        } else if (ch === '(') {
-          out += '\\(';
-        } else if (ch === ')') {
-          out += '\\)';
-        } else if (ch.charCodeAt(0) > 127) {
-          out += '?';
-        } else {
-          out += ch;
-        }
+        if (map[ch]) out += map[ch];
+        else if (ch === '\\') out += '\\\\';
+        else if (ch === '(') out += '\\(';
+        else if (ch === ')') out += '\\)';
+        else if (ch.charCodeAt(0) > 127) out += '?';
+        else out += ch;
       }
       return out;
     }
 
-    function wrapLines(text: string, maxLen: number): string[] {
-      const raw = text.split('\n');
+    function charWidth(ch: string): number {
+      const narrow = "iltfjrI.,;:'!| ";
+      const wide = 'mwMW@%';
+      if (narrow.includes(ch)) return 2.8;
+      if (wide.includes(ch)) return 8.5;
+      if (ch >= 'A' && ch <= 'Z') return 6.7;
+      return 5.5;
+    }
+
+    function textWidth(str: string): number {
+      let w = 0;
+      for (const ch of str) w += charWidth(ch);
+      return w;
+    }
+
+    function wrapLines(text: string, maxWidth: number): string[] {
+      const paragraphs = text.split('\n');
       const lines: string[] = [];
-      raw.forEach((line) => {
-        if (line.length <= maxLen) {
-          lines.push(line);
-        } else {
-          let rest = line;
-          while (rest.length > maxLen) {
-            let breakAt = rest.lastIndexOf(' ', maxLen);
-            if (breakAt < maxLen * 0.5) breakAt = maxLen;
-            lines.push(rest.slice(0, breakAt));
-            rest = rest.slice(breakAt).trimStart();
-          }
-          if (rest) lines.push(rest);
+
+      paragraphs.forEach((para) => {
+        if (!para.trim()) {
+          lines.push('');
+          return;
         }
+        const words = para.split(/\s+/).filter(Boolean);
+        let current = '';
+        words.forEach((word) => {
+          const test = current ? current + ' ' + word : word;
+          if (textWidth(test) <= maxWidth) {
+            current = test;
+          } else {
+            if (current) lines.push(current);
+            current = word;
+          }
+        });
+        if (current) lines.push(current);
+        lines.push('');
       });
+
       return lines;
     }
 
-    const allLines = wrapLines(textContent, 88);
-    const linesPerPage = 50;
+    const maxLineWidth = 480;
+    const allLines = wrapLines(textContent, maxLineWidth);
+    const linesPerPage = 48;
     const pages: string[][] = [];
     for (let i = 0; i < allLines.length; i += linesPerPage) {
       pages.push(allLines.slice(i, i + linesPerPage));
@@ -237,13 +240,34 @@ function App() {
       pdfLines.push('13 TL');
 
       if (pageIndex === 0) {
+        pdfLines.push('0 Tw');
         pdfLines.push(`(${encodeWinAnsi('TextPlain')}) Tj`);
         pdfLines.push('T*');
         pdfLines.push('T*');
       }
 
-      pageLines.forEach((line) => {
-        pdfLines.push(`(${encodeWinAnsi(line)}) Tj`);
+      pageLines.forEach((line, idx) => {
+        const next = pageLines[idx + 1];
+        const isLastOfParagraph = !line.trim() || next === '' || next === undefined;
+
+        if (!line.trim()) {
+          pdfLines.push('0 Tw');
+          pdfLines.push('T*');
+          return;
+        }
+
+        const words = line.trim().split(/\s+/);
+        if (words.length > 1 && !isLastOfParagraph) {
+          const wordsWidth = words.reduce((sum, w) => sum + textWidth(w), 0);
+          const gaps = words.length - 1;
+          const extra = Math.max(0, maxLineWidth - wordsWidth);
+          const tw = extra / gaps;
+          pdfLines.push(`${tw.toFixed(2)} Tw`);
+        } else {
+          pdfLines.push('0 Tw');
+        }
+
+        pdfLines.push(`(${encodeWinAnsi(line.trim())}) Tj`);
         pdfLines.push('T*');
       });
 
