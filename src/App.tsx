@@ -816,6 +816,7 @@ const styles: any = {
     borderRadius: 16,
     border: '1px solid #e2e8f0',
     background: 'white',
+    WebkitTextFillColor: '#0f172a',
     resize: 'vertical',
     fontFamily: 'inherit',
     boxShadow: '0 2px 10px rgba(0,0,0,0.03)',
